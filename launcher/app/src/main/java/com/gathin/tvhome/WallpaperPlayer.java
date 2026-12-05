@@ -56,6 +56,8 @@ final class WallpaperPlayer {
     private boolean closed;
     private boolean loading;
     private String displayed = "";
+    /** wallpaper_video is playing over the picture: neither the picture nor its caption shows. */
+    private boolean hidden;
     /** wallpaper_captions: the shown picture's name from wallpapers/captions.txt; null when off or there are none. */
     private final TextView caption;
     private final Map<String, String> names;
@@ -142,6 +144,19 @@ final class WallpaperPlayer {
 
     void stop() {
         active = false;
+    }
+
+    /** Hides the still picture while wallpaper_video plays over it, so it is not drawn under every video frame. */
+    void setVisible(boolean visible) {
+        if (hidden == !visible) return;
+        hidden = !visible;
+        image.setVisibility(visible ? View.VISIBLE : View.GONE);
+        // The picture's credit would sit over the video, naming something that is not on screen.
+        if (caption != null) {
+            caption.animate().cancel();
+            caption.removeCallbacks(hideCaption);
+            caption.setAlpha(0f);
+        }
     }
 
     /** Drops the wallpaper texture when Home is hidden and Android asks the process to free memory. */
@@ -251,7 +266,7 @@ final class WallpaperPlayer {
 
     /** The displayed picture's name, faded across a change; a picture without a name hides the caption. */
     private void showCaption(boolean fade) {
-        if (caption == null) return;
+        if (caption == null || hidden) return;
         String name = names.get(displayed);
         caption.animate().cancel();
         caption.removeCallbacks(hideCaption);

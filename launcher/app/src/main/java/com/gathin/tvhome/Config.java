@@ -39,6 +39,8 @@ final class Config {
     private static final String TAG = "TvHome.Config";
     static final String FILE_NAME = "config.json";
     static final String WALLPAPER_NAME = "wallpaper.jpg";
+    /** The theme's looping video wallpaper (config.json wallpaper_video). */
+    static final String VIDEO_NAME = "wallpaper.mp4";
     static final String SETTINGS_NAME = "launcher_settings";
     static final String ROWS_BELOW_DOCK_KEY = "rows_below_dock";
     static final String WALLPAPER_CHOICE_KEY = "wallpaper_choice";
@@ -231,6 +233,8 @@ final class Config {
     List<String> nowPlayingPackages = new ArrayList<>();
     /** now_playing_stage: the playing track large in the middle of Home, with previous, play/pause and next. */
     boolean nowPlayingStage;
+    /** wallpaper_video: the theme's wallpaper.mp4, muted and looping behind Home; null when off or missing. */
+    File wallpaperVideo;
     /** The dock band's opacity in percent (config.json dock_opacity, 30-100): below 100 the wallpaper shows through. */
     final int dockOpacity;
     /**
@@ -758,6 +762,9 @@ final class Config {
         built.homeIdleFadeMinutes = json == null ? 0 : integer(json, "home_idle_fade_minutes", 0, 0, 240);
         if (json != null) built.nowPlayingPackages = stringList(json, "now_playing_packages", built.nowPlayingPackages);
         built.nowPlayingStage = json != null && bool(json, "now_playing_stage", false);
+        File video = dir != null ? new File(dir, VIDEO_NAME) : null;
+        if (json != null && wallpaperEnabled && bool(json, "wallpaper_video", false)
+                && video != null && video.isFile() && video.length() > 0) built.wallpaperVideo = video;
         return built;
     }
 
