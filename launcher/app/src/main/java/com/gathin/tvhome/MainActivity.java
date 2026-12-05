@@ -152,6 +152,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         Fade.to(nowPlayingView, 0f, 600);
         Fade.to(nowPlayingIdle, 0f, 600);
     };
+    /** now_playing_stage: the track large in the middle of Home with its controls; null when off. */
+    private View stage;
+    private TextView stagePlay;
+    /** The track the stage shows (paused included), or null when it is hidden. */
+    private NowPlaying.Track stageTrack;
+    /** A paused track leaves the stage after this long; a playing one stays. */
+    private static final long PAUSED_STAGE_MS = 3 * MINUTE_MS;
+    private final Runnable hideStage = this::hideStage;
     private String liveTvAction;
     private String liveTvInputId;
     /** The app library is on (config.xml, app_library): only then can the tile menu take an app off Home. */
@@ -637,7 +645,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (cfg.dateBelowClock) moveDateBelowClock();
         if (cfg.wallpaperEnabled) shadeHeaderTexts();
         idleFadeMs = cfg.homeIdleFadeMinutes * MINUTE_MS;
-        if (!cfg.nowPlayingPackages.isEmpty()) setUpNowPlaying(cfg.nowPlayingPackages, cfg.wallpaperEnabled);
+        if (!cfg.nowPlayingPackages.isEmpty()) setUpNowPlaying(cfg.nowPlayingPackages, cfg.wallpaperEnabled, cfg.nowPlayingStage);
         if (cfg.dateBelowClock && cfg.iconOnlyButtons && !cfg.topMenu
                 && !getResources().getBoolean(R.bool.rtl_menu_bar)) {
             alignDateBelowIconsWithClock();
@@ -945,6 +953,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP) return true;
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                if (focusStage()) return true;
                 // Back to the dock tile Up came from, not wherever the focus finder lands.
                 focusTile(singleRow ? lastFocused : lastFocused % COLUMNS);
                 return true;
@@ -1388,7 +1397,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
-    private void setUpNowPlaying(List<String> packages, boolean shaded) {
+    private void setUpNowPlaying(List<String> packages, boolean shaded, boolean withStage) {
         nowPlayingView = findViewById(R.id.nowPlaying);
         nowPlayingIdle = findViewById(R.id.nowPlayingIdle);
         float density = getResources().getDisplayMetrics().density;
@@ -1401,7 +1410,81 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 ((TextView) findViewById(id)).setShadowLayer(6 * density, 0, density, 0x8C000000);
             }
         }
-        nowPlaying = new NowPlaying(this, packages);
+        if (withStage) setUpStage(shaded);
+        nowPlaying = new NowPlaying(this, packages, stage != null);
+    }
+
+    /** now_playing_stage: wires the large player in the middle of Home. */
+    private void setUpStage(boolean shaded) {
+        stage = findViewById(R.id.nowPlayingStage);
+        if (stage == null) return;   // a layout without it (layout-iw): the line under the date stays
+        stagePlay = findViewById(R.id.stagePlay);
+        View prev = findViewById(R.id.stagePrevious);
+        View next = findViewById(R.id.stageNext);
+        roundCorners(findViewById(R.id.nowPlayingStageArt), 12 * density);
+        if (shaded) {
+            for (int id : new int[]{R.id.nowPlayingStageTitle, R.id.nowPlayingStageArtist}) {
+                ((TextView) findViewById(id)).setShadowLayer(12 * density, 0, density, 0x8C000000);
+            }
+        }
+        prev.setOnClickListener(v -> nowPlaying.previous());
+        stagePlay.setOnClickListener(v -> nowPlaying.playPause());
+        next.setOnClickListener(v -> nowPlaying.next());
+        View.OnKeyListener keys = (v, keyCode, event) -> {
+            if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                focusTile(singleRow ? lastFocused : lastFocused % COLUMNS);
+                return true;
+            }
+            // The row's two ends: focus stays rather than escaping to the top bar.
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) return v == prev;
+            return keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && v == next;
+        };
+        prev.setOnKeyListener(keys);
+        stagePlay.setOnKeyListener(keys);
+        next.setOnKeyListener(keys);
+    }
+
+    /** The stage shows the track while it plays, and for a few minutes after a pause; a few seconds after the end, nothing. */
+    private void showStage(NowPlaying.Track t) {
+        root.removeCallbacks(hideStage);
+        if (t == null) {
+            if (stageTrack != null) root.postDelayed(hideStage, 4000);
+            return;
+        }
+        stageTrack = t;
+        ImageView art = findViewById(R.id.nowPlayingStageArt);
+        if (t.art != null) {
+            art.setImageBitmap(t.art);
+        } else {
+            try {
+                art.setImageDrawable(getPackageManager().getApplicationIcon(t.pkg));
+            } catch (PackageManager.NameNotFoundException e) {
+                art.setImageDrawable(null);
+            }
+        }
+        ((TextView) findViewById(R.id.nowPlayingStageTitle)).setText(t.title);
+        TextView artist = findViewById(R.id.nowPlayingStageArtist);
+        artist.setText(t.artist);
+        artist.setVisibility(t.artist.isEmpty() ? View.GONE : View.VISIBLE);
+        stagePlay.setCompoundDrawablesRelativeWithIntrinsicBounds(t.playing ? R.drawable.ic_pause : R.drawable.ic_play, 0, 0, 0);
+        stagePlay.setContentDescription(getString(t.playing ? R.string.now_playing_pause : R.string.now_playing_play));
+        if (!t.playing) root.postDelayed(hideStage, PAUSED_STAGE_MS);
+        if (stage.getVisibility() != View.VISIBLE) stage.setAlpha(0f);
+        Fade.to(stage, 1f, 600);
+    }
+
+    private void hideStage() {
+        stageTrack = null;
+        if (stage.hasFocus()) focusTile(singleRow ? lastFocused : lastFocused % COLUMNS);
+        Fade.to(stage, 0f, 600);
+    }
+
+    /** Focus on the stage's play button when the stage shows; false leaves the key to the caller. */
+    private boolean focusStage() {
+        if (stage == null || stageTrack == null || stage.getVisibility() != View.VISIBLE) return false;
+        stagePlay.requestFocus();
+        return true;
     }
 
     private static void roundCorners(View v, float radius) {
@@ -1419,6 +1502,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * after the music stops, neither (a gap between two tracks keeps it).
      */
     private void showNowPlaying(NowPlaying.Track t) {
+        if (stage != null) {
+            showStage(t);
+            return;
+        }
         root.removeCallbacks(hideNowPlaying);
         if (t == null) {
             if (nowTrack != null) root.postDelayed(hideNowPlaying, 4000);
@@ -2616,7 +2703,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (singleRow) {
             // One row: Up leaves for the top bar, Down has nowhere to go, and Left/Right walk the whole row,
             // stopping at its two ends (the default focus search scrolls the row to the next tile).
-            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) return false;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) return focusStage();
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) return true;
             boolean forward = rtlAppGrid ? keyCode == KeyEvent.KEYCODE_DPAD_LEFT : keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
             int last = adapter.focusablePosition(count - 1);
@@ -2640,7 +2727,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     rtlAppGrid, keyCode == KeyEvent.KEYCODE_DPAD_LEFT);
         }
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-            if (position < COLUMNS) return false;          // dock row: let focus move to the top bar
+            if (position < COLUMNS) return focusStage();   // dock row: the stage, else let focus move to the top bar
             target = position - COLUMNS;
         } else {
             int lastRowStart = ((count - 1) / COLUMNS) * COLUMNS;

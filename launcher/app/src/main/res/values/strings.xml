@@ -159,4 +159,8 @@
     <string name="clock_format_12">12-hour</string>
     <string name="clock_format_24">24-hour</string>
     <string name="now_playing_name">Home: music playing</string>
+    <string name="now_playing_previous">Previous</string>
+    <string name="now_playing_play">Play</string>
+    <string name="now_playing_pause">Pause</string>
+    <string name="now_playing_next">Next</string>
 </resources>

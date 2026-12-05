@@ -229,6 +229,8 @@ final class Config {
     int homeIdleFadeMinutes;
     /** now_playing_packages: apps whose music, while it plays, shows under the date (Spotify); empty is off. */
     List<String> nowPlayingPackages = new ArrayList<>();
+    /** now_playing_stage: the playing track large in the middle of Home, with previous, play/pause and next. */
+    boolean nowPlayingStage;
     /** The dock band's opacity in percent (config.json dock_opacity, 30-100): below 100 the wallpaper shows through. */
     final int dockOpacity;
     /**
@@ -755,6 +757,7 @@ final class Config {
         built.inputsFoldAnalog = json != null && bool(json, "inputs_fold_analog", false);
         built.homeIdleFadeMinutes = json == null ? 0 : integer(json, "home_idle_fade_minutes", 0, 0, 240);
         if (json != null) built.nowPlayingPackages = stringList(json, "now_playing_packages", built.nowPlayingPackages);
+        built.nowPlayingStage = json != null && bool(json, "now_playing_stage", false);
         return built;
     }
 
