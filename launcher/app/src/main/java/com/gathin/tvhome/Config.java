@@ -235,6 +235,11 @@ final class Config {
     boolean nowPlayingStage;
     /** wallpaper_video: the theme's wallpaper.mp4, muted and looping behind Home; null when off or missing. */
     File wallpaperVideo;
+    /**
+     * home_broadcasts: "package/.Receiver action" entries sent each time Home shows, e.g. to start an AirPlay
+     * receiver whose boot receiver this TV reaches a minute late. Theme-only.
+     */
+    List<String> homeBroadcasts = new ArrayList<>();
     /** The dock band's opacity in percent (config.json dock_opacity, 30-100): below 100 the wallpaper shows through. */
     final int dockOpacity;
     /**
@@ -762,6 +767,7 @@ final class Config {
         built.homeIdleFadeMinutes = json == null ? 0 : integer(json, "home_idle_fade_minutes", 0, 0, 240);
         if (json != null) built.nowPlayingPackages = stringList(json, "now_playing_packages", built.nowPlayingPackages);
         built.nowPlayingStage = json != null && bool(json, "now_playing_stage", false);
+        if (json != null) built.homeBroadcasts = stringList(json, "home_broadcasts", built.homeBroadcasts);
         File video = dir != null ? new File(dir, VIDEO_NAME) : null;
         if (json != null && wallpaperEnabled && bool(json, "wallpaper_video", false)
                 && video != null && video.isFile() && video.length() > 0) built.wallpaperVideo = video;

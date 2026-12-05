@@ -180,6 +180,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private WallpaperPlayer wallpaperPlayer;
     /** wallpaper_video's player, or null when the theme has none. */
     private VideoWallpaper videoWallpaper;
+    /** home_broadcasts, sent from onStart. */
+    private List<String> homeBroadcasts = new ArrayList<>();
     private GlassView glass;
     private View ambient;
     private TextView heroName;
@@ -550,6 +552,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // the theme's background, so launch looks the same.
         getWindow().setBackgroundDrawable(null);
         wallpaperPlayer = new WallpaperPlayer(this, root, cfg);
+        homeBroadcasts = cfg.homeBroadcasts;
         if (cfg.wallpaperVideo != null) videoWallpaper = new VideoWallpaper(this, root, cfg.wallpaperVideo, wallpaperPlayer);
         sky = findViewById(R.id.sky);
         sky.setIntensity(cfg.skyIntensity);
@@ -1125,6 +1128,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
+    /**
+     * home_broadcasts: one explicit broadcast per entry, "package/.Receiver action". Included when the app was
+     * stopped, so a receiver that starts a server (AirPlay) runs even before the app was ever opened since boot.
+     */
+    private void sendHomeBroadcasts() {
+        for (String entry : homeBroadcasts) {
+            String[] parts = entry.trim().split("\\s+");
+            ComponentName component = parts.length == 2 ? ComponentName.unflattenFromString(parts[0]) : null;
+            if (component == null) continue;
+            try {
+                sendBroadcast(new Intent(parts[1]).setComponent(component)
+                        .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES));
+            } catch (RuntimeException ignored) {
+                // uninstalled or refused: nothing to start
+            }
+        }
+    }
+
     @Override
     protected void onStart() {
         super.onStart();
@@ -1137,6 +1158,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         updateClockVisibility();
         clockRefresh.start();   // with timeReceiver: while Home is visible, paused or not
+        sendHomeBroadcasts();
         if (nowPlaying != null) nowPlaying.start(this::showNowPlaying);
         tileRefresh.onStart();
     }
