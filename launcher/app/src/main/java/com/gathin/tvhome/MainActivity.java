@@ -350,8 +350,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     };
     /** home_over_at_wake: "package/class" of screens the firmware opens as the TV wakes up, that Home covers again. */
     private List<String> homeOverAtWake = Collections.emptyList();
-    /** When Home looks, after the screen comes on, for one of those screens in front: it can take a second to open. */
-    private static final long[] HOME_OVER_CHECKS_MS = {1000, 2500, 5000, 9000};
+    /** When Home looks after the screen comes on: often at first, as the screen shows within a second; once Home is back in front, a look is one boolean. */
+    private static final long[] HOME_OVER_CHECKS_MS = {300, 600, 900, 1200, 1600, 2500, 5000, 9000};
     private final Runnable coverWakeScreen = this::coverWakeScreen;
     private final BroadcastReceiver screenOnForHomeOver = new BroadcastReceiver() {
         @Override
