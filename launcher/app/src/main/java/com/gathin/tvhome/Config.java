@@ -240,6 +240,8 @@ final class Config {
      * receiver whose boot receiver this TV reaches a minute late. Theme-only.
      */
     List<String> homeBroadcasts = new ArrayList<>();
+    /** home_over_at_wake: "package/class" screens the firmware opens at wake-up that Home covers again. Theme-only. */
+    List<String> homeOverAtWake = new ArrayList<>();
     /** The dock band's opacity in percent (config.json dock_opacity, 30-100): below 100 the wallpaper shows through. */
     final int dockOpacity;
     /**
@@ -768,6 +770,7 @@ final class Config {
         if (json != null) built.nowPlayingPackages = stringList(json, "now_playing_packages", built.nowPlayingPackages);
         built.nowPlayingStage = json != null && bool(json, "now_playing_stage", false);
         if (json != null) built.homeBroadcasts = stringList(json, "home_broadcasts", built.homeBroadcasts);
+        if (json != null) built.homeOverAtWake = stringList(json, "home_over_at_wake", built.homeOverAtWake);
         File video = dir != null ? new File(dir, VIDEO_NAME) : null;
         if (json != null && wallpaperEnabled && bool(json, "wallpaper_video", false)
                 && video != null && video.isFile() && video.length() > 0) built.wallpaperVideo = video;

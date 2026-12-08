@@ -49,6 +49,9 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Log;
+import android.app.usage.UsageStatsManager;
+import android.app.usage.UsageEvents;
 import android.provider.Settings;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -345,6 +348,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             openStartAppOnWake();
         }
     };
+    /** home_over_at_wake: "package/class" of screens the firmware opens as the TV wakes up, that Home covers again. */
+    private List<String> homeOverAtWake = Collections.emptyList();
+    /** When Home looks, after the screen comes on, for one of those screens in front: it can take a second to open. */
+    private static final long[] HOME_OVER_CHECKS_MS = {1000, 2500, 5000, 9000};
+    private final Runnable coverWakeScreen = this::coverWakeScreen;
+    private final BroadcastReceiver screenOnForHomeOver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            handler.removeCallbacks(coverWakeScreen);
+            for (long delay : HOME_OVER_CHECKS_MS) handler.postDelayed(coverWakeScreen, delay);
+        }
+    };
     /** hidden_apps as the adapter sees them (config.xml or a theme's config.json): a hidden app gets no card either. */
     private Set<String> hiddenApps = Collections.emptySet();
     /** library_excluded_apps: packages the App library catalogue never offers. */
@@ -553,6 +568,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         getWindow().setBackgroundDrawable(null);
         wallpaperPlayer = new WallpaperPlayer(this, root, cfg);
         homeBroadcasts = cfg.homeBroadcasts;
+        homeOverAtWake = cfg.homeOverAtWake;
+        // For the activity's whole life: the screen comes on while Home is paused, under the firmware's screen.
+        if (!homeOverAtWake.isEmpty()) registerReceiver(screenOnForHomeOver, new IntentFilter(Intent.ACTION_SCREEN_ON));
         if (cfg.wallpaperVideo != null) videoWallpaper = new VideoWallpaper(this, root, cfg.wallpaperVideo, wallpaperPlayer);
         sky = findViewById(R.id.sky);
         sky.setIntensity(cfg.skyIntensity);
@@ -1378,6 +1396,36 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         restartIdleClock();
     }
 
+    /**
+     * home_over_at_wake: the firmware's "Launching Netflix" screen (or another listed one) opened as the TV woke up and
+     * stays there with Netflix disabled. Usage events say what is in front (appops GET_USAGE_STATS; without it,
+     * nothing is listed and Home stays out of the way).
+     */
+    @SuppressWarnings("deprecation")   // MOVE_TO_FOREGROUND: ACTIVITY_RESUMED, same value, needs API 29
+    private void coverWakeScreen() {
+        if (resumed) return;
+        UsageStatsManager usage = getSystemService(UsageStatsManager.class);
+        if (usage == null) return;
+        long now = System.currentTimeMillis();
+        UsageEvents events;
+        try {
+            events = usage.queryEvents(now - 20_000, now);
+        } catch (RuntimeException e) {
+            return;
+        }
+        if (events == null) return;
+        String front = null;
+        UsageEvents.Event e = new UsageEvents.Event();
+        while (events.getNextEvent(e)) {
+            if (e.getEventType() == UsageEvents.Event.MOVE_TO_FOREGROUND) front = e.getPackageName() + "/" + e.getClassName();
+        }
+        if (front == null || !homeOverAtWake.contains(front)) return;
+        handler.removeCallbacks(coverWakeScreen);
+        Log.i("TvHome", "Home over " + front + ", opened at wake-up");
+        startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(getPackageName())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
     private void restartIdleClock() {
         root.removeCallbacks(showIdleClock);
         if (resumed && idleClockMs > 0) root.postDelayed(showIdleClock, idleClockMs);
@@ -1647,6 +1695,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (gameDay != null) gameDay.shutdown();
         unregisterReceiver(packageReceiver);
         if (openOnStartOnWake) unregisterReceiver(wakeReceiver);
+        if (!homeOverAtWake.isEmpty()) unregisterReceiver(screenOnForHomeOver);
+        handler.removeCallbacks(coverWakeScreen);
         wallpaperPlayer.close();
         if (videoWallpaper != null) videoWallpaper.close();
         ConnectivityManager cm = getSystemService(ConnectivityManager.class);

@@ -17,6 +17,7 @@
   "now_playing_stage": true,
   "app_library": true,
   "home_broadcasts": ["io.github.jqssun.airplay/.BootReceiver android.intent.action.QUICKBOOT_POWERON"],
+  "home_over_at_wake": ["com.mediatek.tv.service/com.mstar.netflixobserver.NetflixLauncher"],
   "columns": 8,
   "single_row": true,
   "dock_band_all": true,
